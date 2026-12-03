@@ -15,7 +15,6 @@
 
 ---
 
-> **Proposed amendment — PR #18 (DRAFT; NOT APPROVED).** This branch proposes additional Feature 1 → Feature 3 debt assessment data requirements and aligns the logical contract with the proposed four-domain FHS model and 2-of-4 eligibility threshold. The approved `main` version remains authoritative until owner review, governance approval and merge are complete.
 
 ## 1. Purpose
 
