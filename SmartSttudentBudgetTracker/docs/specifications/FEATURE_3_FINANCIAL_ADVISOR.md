@@ -10,7 +10,6 @@
 
 ---
 
-> **Proposed amendment — PR #18 (DRAFT; NOT APPROVED).** This branch proposes replacing the five-domain FHS model with four domains, adding calibrated Debt Management indicators (DCRI, PAS and mandatory ODTI), and changing overall FHS eligibility to at least two of four eligible domains. The approved `main` version remains authoritative until the required reviews, governance approval and merge are complete. The Version 1.0 change summary below describes the currently approved baseline, not this proposal.
 
 ## Document Control
 
