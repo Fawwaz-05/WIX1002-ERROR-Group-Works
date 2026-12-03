@@ -38,7 +38,7 @@ Key clarifications:
 2. Feature 1 and Feature 2 remain authoritative owners of their financial records; Feature 3 reads validated data and requests changes through the owning feature.
 3. Java is authoritative for calculations, validation, insight detection, severity, lifecycle transitions and execution status.
 4. AI is limited to explanation, education and contextual guidance; it cannot alter official financial state or independently execute actions.
-5. Financial Health Score uses eligible domains only, requires at least three eligible domains and displays data coverage independently.
+5. Financial Health Score uses eligible domains only, requires at least two eligible domains and displays data coverage independently.
 6. Insight identity, recurrence, resolution, notification cooldown and severity are governed by explicit evidence-based rules.
 7. Cross-module actions require source-state validation, owner validation, user confirmation, idempotency and explicit execution-status handling.
 8. Conversation History and AI Log have separate retention and deletion controls; AI responses must be logged before display.
@@ -179,7 +179,7 @@ MNRI excludes one-off income, refunds, savings interest and internal transfers, 
 
 ## 3.3 Project-defined scoring functions
 
-These scoring functions are project-defined mappings for this application, not validated industry-wide financial health scales. Each scoring function must pass all five required test categories before operational FHS use. Debt Management scoring rules below are the selected calibration baseline for testing and remain subject to the required document review and approval process.
+These scoring functions are project-defined mappings for this application, not validated industry-wide financial health scales. Each scoring function must pass all five required test categories before operational FHS use. The Debt Management scoring rules below are approved project-defined calibration models. These models serve as the current approved baseline and remain subject to further review and potential revision based on testing evidence. Their operational application is subject to the specified data sufficiency, evidence completeness, eligibility and validation requirements. They are not represented as universally validated financial health scales.
 
 | Indicator | Scoring proposal | Conditions and limitations |
 |:----------|:-----------------|:---------------------------|
@@ -558,7 +558,8 @@ InsightID uniquely identifies an individual insight record. InsightFamilyID link
 |:--------------|:-------|:-------------------|
 | Per-indicator threshold calibration | Some thresholds lack student-specific empirical basis. | Document rationale, test representative scenarios, approve and version values. |
 | Spending Trend scoring | No scoring function approved. | Remain context-only until defensible calibration. |
-| DCRI scoring | Student-specific threshold not established; differs from standard DSR context. | Remain context-only until calibrated. |
+| DCRI scoring | Calibration approved. Implement and validate the approved piecewise scoring model. Complete and verified monthly debt commitment and MNRI evidence remain mandatory. |
+| PAS scoring | Calibration approved. Implement and validate the approved DPD severity model. Complete due-date and payment evidence remains mandatory. |
 | Payment Arrears scoring | Depends on amount, duration, due-date evidence and context. | Use evidence-based risk trigger; do not force arbitrary FHS score. |
 | NCF scoring | Mathematically complementary to ETIR under current definitions. | Remain context-only unless double counting is avoided. |
 | ABC scoring | No approved target range. | Remain context-only pending liquidity calibration. |
@@ -926,7 +927,7 @@ The selected AI provider's current model availability, account entitlements, Web
 | BR-04 | Financial Advisor must not directly modify records owned by another feature. |
 | BR-05 | AI may explain and educate but must not establish authoritative financial facts or execute financial changes. |
 | BR-06 | Missing, insufficient, stale and not-applicable data must remain distinguishable; missing data must not be treated as zero. |
-| BR-07 | Financial Health Score is produced only when at least three eligible assessment domains are available. |
+| BR-07 | Financial Health Score is produced only when at least two eligible assessment domains are available. |
 | BR-08 | FHS uses equal weighting of eligible indicators within domains and equal weighting of eligible domains. |
 | BR-09 | System Severity is determined by Java and is independent of User Priority Preference. |
 | BR-10 | Insight detection and notification delivery are separate processes; cooldown must not suppress detection or recording. |
@@ -985,7 +986,7 @@ This is goal/context information and is not independently added to FHS, avoiding
 
 $$DCRI = \frac{\text{Monthly Debt Commitments}}{\text{Monthly Normalised Recurring Income}} \times 100\%$$
 
-DCRI is contextual and is not currently included in FHS scoring. One-off income, refunds, savings interest and internal transfers are excluded from the denominator.
+One-off income, refunds, savings interest and internal transfers are excluded from the denominator.
 
 **Net Cash Flow (NCF)**
 
@@ -1005,9 +1006,9 @@ For each eligible domain, calculate the arithmetic mean of its eligible indicato
 
 $$DS_j = \frac{1}{n_j} \sum_{i=1}^{n_j} S_{ij}$$
 
-The overall FHS is the arithmetic mean of eligible domain scores, provided at least three of the five assessment domains are eligible:
+The overall FHS is the arithmetic mean of eligible domain scores, provided at least two of the four assessment domains are eligible:
 
-$$FHS = \frac{1}{m} \sum_{j=1}^{m} DS_j, \quad m \geq 3$$
+$$FHS = \frac{1}{m} \sum_{j=1}^{m} DS_j, \quad m \geq 2$$
 
 Eligible domains include `ASSESSED` and `PROVISIONAL` domains. `INSUFFICIENT_DATA`, `NOT_APPLICABLE` and `STALE` domains are excluded. Coverage and excluded reasons must be displayed separately.
 
@@ -1073,8 +1074,8 @@ Monetary values use the authoritative precision and currency rules of the owning
 
 | ID | Test Scenario | Expected Result |
 |:---|:--------------|:----------------|
-| FA-AC-01 | Fewer than three eligible assessment domains exist | Overall FHS is not produced. |
-| FA-AC-02 | Three or more eligible domains exist | FHS is calculated from eligible domain scores and coverage is displayed. |
+| FA-AC-01 | Fewer than two eligible assessment domains exist | Overall FHS is not produced. |
+| FA-AC-02 | Two or more eligible domains exist | FHS is calculated from eligible domain scores and coverage is displayed. |
 | FA-AC-03 | An applicable indicator is missing | It is not assigned a score of zero. |
 | FA-AC-04 | A source used in an assessment becomes stale | The affected value is excluded until revalidated. |
 | FA-AC-05 | Total Income is zero | ETIR is `INSUFFICIENT_DATA`; no division by zero occurs. |

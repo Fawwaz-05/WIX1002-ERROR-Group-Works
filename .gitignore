@@ -62,6 +62,10 @@ replay_pid*
 *.bak
 *.orig
 
+# Agents setup preference
+**/.agents/
+
+
 
 # ------------------------------------------------------------
 # 4. OPERATING SYSTEM FILES
