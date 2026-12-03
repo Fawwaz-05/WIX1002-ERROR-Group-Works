@@ -361,7 +361,7 @@ The combined contract allows Feature 3 to interpret actual financial performance
 | Budget Performance | Actual eligible Net Expenses | Monthly Spending Budgets and Budget Utilisation |
 | Savings Health | Liquid Emergency Savings and actual savings evidence | Relevant planning context where applicable |
 | Debt Management | Debt Accounts, commitments and payment evidence | Relevant allocation context where applicable |
-| Financial Stability | Net Cash Flow and Available Balance | Relevant planning information where applicable |
+| Contextual financial position | Net Cash Flow and Available Balance (context only; not an FHS domain) | Relevant planning information where applicable |
 | Financial Goals | Actual financial evidence | Relevant budget and allocation evidence where applicable |
 
 This table describes logical dependencies, not a requirement that every operation must retrieve all available data.
@@ -383,15 +383,15 @@ If one required source is unavailable, Feature 3 must not silently substitute an
 
 ### 7.4 Assessment Coverage
 
-Financial Health Score must follow the approved Feature 3 eligibility rules.
+Financial Health Score must follow the Feature 3 assessment eligibility rules.
 
-Only eligible domains may contribute to the score.
+The proposed revised FHS model contains four domains: Spending Management, Budget Performance, Savings Health and Debt Management. Financial Stability remains contextual and does not contribute to FHS.
 
-At least three eligible domains are required.
+At least two of the four FHS domains must be eligible before an overall score is produced. Exactly two or three eligible domains produce a PROVISIONAL FHS; four eligible domains produce an ASSESSED FHS. Fewer than two eligible domains means no overall FHS.
 
-Data coverage must be displayed independently from the Financial Health Score.
+Debt Management has its own eligibility rule: ODTI is mandatory and at least two of DCRI, PAS and ODTI must be eligible. The detailed Feature 3 specification governs indicator-level calculation and domain aggregation.
 
-Missing or insufficient evidence must not be converted into an artificial zero score.
+Data coverage must be displayed independently from the Financial Health Score. Missing or insufficient evidence must not be converted into an artificial zero score.
 
 ## 8. Shared Source and Processing Status Contract
 
