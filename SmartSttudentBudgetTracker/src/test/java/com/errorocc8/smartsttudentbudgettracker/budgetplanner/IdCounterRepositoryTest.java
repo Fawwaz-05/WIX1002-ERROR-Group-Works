@@ -105,4 +105,15 @@ class IdCounterRepositoryTest {
         assertThrows(IdCounterUnavailableException.class,
                 () -> repo.nextId("category_counter", "F2CAT"));
     }
+
+    @Test
+    void nestedCounterPathWithoutParentDir_worksOnFirstRun() throws Exception {
+        // F1 integration follow-up review: the lock file's parent data dir may
+        // not exist on first run; allocation must create it, not fail.
+        Path nested = tempDir.resolve("data/deep/id_counters.txt");
+        assertFalse(Files.exists(nested.getParent()), "parent dir absent before first run");
+        IdCounterRepository repo = new IdCounterRepository(nested);
+        assertEquals("F2CAT-000001", repo.nextId("category_counter", "F2CAT"));
+        assertTrue(Files.exists(nested.getParent()), "lock/data dirs created on first run");
+    }
 }

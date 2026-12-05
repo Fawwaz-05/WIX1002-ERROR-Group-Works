@@ -23,7 +23,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.util.ArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -44,24 +43,27 @@ class BudgetPlannerEdgeAndIntegrationTest {
     // ==================== enhanced F1 stub ====================
 
     private static final class StubF1 implements F1ReadAdapter {
-        final ArrayList<SpendRecord> records = new ArrayList<>();
+        SpendRecord[] records = new SpendRecord[64];
+        int recordCount = 0;
         RecordStatus forcedStatus = null; // when set, every record reports this status
         boolean changeListenerInvoked = false;
 
         void addExpense(String txCat, String amount, LocalDate d) {
-            records.add(new SpendRecord("TX-" + records.size(), TransactionType.EXPENSE,
+            addRecord(new SpendRecord("TX-" + recordCount, TransactionType.EXPENSE,
                     txCat, new BigDecimal(amount), d, null, RecordStatus.AVAILABLE));
         }
 
         void addRefund(String txCat, String amount, LocalDate d, String originalRef) {
-            records.add(new SpendRecord("TX-" + records.size(), TransactionType.REFUND,
+            addRecord(new SpendRecord("TX-" + recordCount, TransactionType.REFUND,
                     txCat, new BigDecimal(amount), d, originalRef, RecordStatus.AVAILABLE));
         }
 
         @Override
         public SpendRecord[] getTransactions(TransactionType type, LocalDate from, LocalDate to) {
-            ArrayList<SpendRecord> out = new ArrayList<>();
-            for (SpendRecord r : records) {
+            SpendRecord[] out = new SpendRecord[recordCount];
+            int n = 0;
+            for (int i = 0; i < recordCount; i++) {
+                SpendRecord r = records[i];
                 if (r.type() != type) {
                     continue;
                 }
@@ -69,10 +71,21 @@ class BudgetPlannerEdgeAndIntegrationTest {
                     continue;
                 }
                 RecordStatus status = forcedStatus != null ? forcedStatus : r.status();
-                out.add(new SpendRecord(r.transactionId(), r.type(), r.transactionCategoryId(),
-                        r.amount(), r.transactionDate(), r.originalExpenseRef(), status));
+                out[n++] = new SpendRecord(r.transactionId(), r.type(), r.transactionCategoryId(),
+                        r.amount(), r.transactionDate(), r.originalExpenseRef(), status);
             }
-            return out.toArray(new SpendRecord[0]);
+            SpendRecord[] exact = new SpendRecord[n];
+            System.arraycopy(out, 0, exact, 0, n);
+            return exact;
+        }
+
+        void addRecord(SpendRecord r) {
+            if (recordCount == records.length) {
+                SpendRecord[] bigger = new SpendRecord[records.length * 2];
+                System.arraycopy(records, 0, bigger, 0, recordCount);
+                records = bigger;
+            }
+            records[recordCount++] = r;
         }
 
         @Override
@@ -324,7 +337,7 @@ class BudgetPlannerEdgeAndIntegrationTest {
         assertEquals(0, rFood.grossExpenses.compareTo(BigDecimal.ZERO));
         assertEquals(0, rOther.grossExpenses.compareTo(new BigDecimal("40.00")));
         // the stub's in-memory "F1 records" are unchanged — mapping is F2-side only
-        assertEquals(1, fx.f1().records.size());
+        assertEquals(1, fx.f1().recordCount);
     }
 
     @Test
@@ -605,11 +618,13 @@ class BudgetPlannerEdgeAndIntegrationTest {
     void idsStableAcrossManyAllocations_noReuse() {
         StubF1 f1 = new StubF1();
         BudgetPlannerService s = newService(f1);
-        java.util.ArrayList<String> seen = new java.util.ArrayList<>();
+        String[] seen = new String[30];
         for (int i = 0; i < 30; i++) {
             BudgetCategory c = s.createChildCategory(s.createParentCategory("P" + i).getId(), "C" + i, 1);
-            assertFalse(seen.contains(c.getId()), "no duplicate id at iteration " + i);
-            seen.add(c.getId());
+            for (int j = 0; j < i; j++) {
+                assertNotEquals(seen[j], c.getId(), "no duplicate id at iteration " + i);
+            }
+            seen[i] = c.getId();
         }
     }
 

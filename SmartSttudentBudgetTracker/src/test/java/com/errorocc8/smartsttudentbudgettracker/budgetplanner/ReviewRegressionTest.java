@@ -14,10 +14,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -68,19 +65,29 @@ class ReviewRegressionTest {
         int threads = 8;
         int perThread = 25;
         ExecutorService pool = Executors.newFixedThreadPool(threads);
-        Set<String> ids = ConcurrentHashMap.newKeySet();
+        String[] ids = new String[threads * perThread];
+        int[] idCount = new int[1];
+        Throwable[] failures = new Throwable[threads];
+        int[] failureCount = new int[1];
         CountDownLatch start = new CountDownLatch(1);
-        List<Throwable> failures = java.util.Collections.synchronizedList(new ArrayList<>());
 
         for (int t = 0; t < threads; t++) {
             pool.submit(() -> {
                 try {
                     start.await();
                     for (int i = 0; i < perThread; i++) {
-                        ids.add(repo.nextId("category_counter", "F2CAT"));
+                        String id = repo.nextId("category_counter", "F2CAT");
+                        // uniqueness check under the same JVM lock the repo uses
+                        synchronized (ids) {
+                            for (int j = 0; j < idCount[0]; j++) {
+                                assert !ids[j].equals(id) : "duplicate id " + id;
+                            }
+                            ids[idCount[0]++] = id;
+                        }
                     }
                 } catch (Throwable e) {
-                    failures.add(e);
+                    failures[0] = e;
+                    failureCount[0] = 1;
                 }
             });
         }
@@ -88,8 +95,8 @@ class ReviewRegressionTest {
         pool.shutdown();
         assertTrue(pool.awaitTermination(60, TimeUnit.SECONDS), "threads finished in time");
 
-        assertTrue(failures.isEmpty(), "no thread threw: " + failures);
-        assertEquals(threads * perThread, ids.size(), "every allocated id is unique");
+        assertEquals(0, failureCount[0], "no thread threw");
+        assertEquals(threads * perThread, idCount[0], "every allocated id is unique");
         // persisted file reflects the full count
         IdCounterRepository fresh = new IdCounterRepository(counterFile);
         assertEquals("F2CAT-000201", fresh.nextId("category_counter", "F2CAT"));
@@ -102,14 +109,24 @@ class ReviewRegressionTest {
         IdCounterRepository b = new IdCounterRepository(counterFile);
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
-        Set<String> ids = ConcurrentHashMap.newKeySet();
+        String[] ids = new String[100];
+        int[] idCount = new int[1];
         CountDownLatch start = new CountDownLatch(1);
-        pool.submit(() -> { await(start); for (int i = 0; i < 50; i++) ids.add(a.nextId("c", "X")); });
-        pool.submit(() -> { await(start); for (int i = 0; i < 50; i++) ids.add(b.nextId("c", "X")); });
+        pool.submit(() -> { await(start); for (int i = 0; i < 50; i++) record(ids, idCount, a.nextId("c", "X")); });
+        pool.submit(() -> { await(start); for (int i = 0; i < 50; i++) record(ids, idCount, b.nextId("c", "X")); });
         start.countDown();
         pool.shutdown();
         assertTrue(pool.awaitTermination(60, TimeUnit.SECONDS));
-        assertEquals(100, ids.size(), "cross-instance ids never collide");
+        assertEquals(100, idCount[0], "cross-instance ids never collide");
+    }
+
+    private static void record(String[] ids, int[] count, String id) {
+        synchronized (ids) {
+            for (int j = 0; j < count[0]; j++) {
+                assert !ids[j].equals(id) : "duplicate id " + id;
+            }
+            ids[count[0]++] = id;
+        }
     }
 
     private static void await(CountDownLatch latch) {

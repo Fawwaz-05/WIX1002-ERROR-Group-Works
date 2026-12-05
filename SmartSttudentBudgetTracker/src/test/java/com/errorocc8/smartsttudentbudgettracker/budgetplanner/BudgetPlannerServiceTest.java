@@ -28,7 +28,6 @@ import org.junit.jupiter.api.io.TempDir;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDate;
-import java.util.ArrayList;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -51,17 +50,30 @@ class BudgetPlannerServiceTest {
     }
 
     private static final class StubF1 implements F1ReadAdapter {
-        final ArrayList<SpendRecord> records = new ArrayList<>();
+        SpendRecord[] records = new SpendRecord[64];
+        int recordCount = 0;
 
-        @Override
+        void addRecord(SpendRecord r) {
+            if (recordCount == records.length) {
+                SpendRecord[] bigger = new SpendRecord[records.length * 2];
+                System.arraycopy(records, 0, bigger, 0, recordCount);
+                records = bigger;
+            }
+            records[recordCount++] = r;
+        }
+
         public SpendRecord[] getTransactions(TransactionType type, LocalDate from, LocalDate to) {
-            ArrayList<SpendRecord> out = new ArrayList<>();
-            for (SpendRecord r : records) {
+            SpendRecord[] out = new SpendRecord[recordCount];
+            int n = 0;
+            for (int i = 0; i < recordCount; i++) {
+                SpendRecord r = records[i];
                 if (r.type() == type && !r.transactionDate().isBefore(from) && !r.transactionDate().isAfter(to)) {
-                    out.add(r);
+                    out[n++] = r;
                 }
             }
-            return out.toArray(new SpendRecord[0]);
+            SpendRecord[] exact = new SpendRecord[n];
+            System.arraycopy(out, 0, exact, 0, n);
+            return exact;
         }
 
         @Override
@@ -249,8 +261,8 @@ class BudgetPlannerServiceTest {
         // map transaction category -> budget category
         s.addMapping("TFOOD", food.getId(), LocalDate.of(2026, 1, 1));
 
-        f1.records.add(expense("TFOOD", "50.00", LocalDate.of(2026, 3, 10)));
-        f1.records.add(new F1ReadAdapter.SpendRecord("T2", F1ReadAdapter.TransactionType.REFUND,
+        f1.addRecord(expense("TFOOD", "50.00", LocalDate.of(2026, 3, 10)));
+        f1.addRecord(new F1ReadAdapter.SpendRecord("T2", F1ReadAdapter.TransactionType.REFUND,
                 "TFOOD", new BigDecimal("200.00"), LocalDate.of(2026, 3, 20), "T1",
                 F1ReadAdapter.RecordStatus.AVAILABLE));
 
@@ -274,7 +286,7 @@ class BudgetPlannerServiceTest {
         s.setCategoryBudget(p.getId(), a.getId(), new BigDecimal("100.00"));
         s.setCategoryBudget(p.getId(), z.getId(), new BigDecimal("0.00"));
         s.addMapping("TA", a.getId(), LocalDate.of(2026, 1, 1));
-        f1.records.add(expense("TA", "40.00", LocalDate.of(2026, 12, 5)));
+        f1.addRecord(expense("TA", "40.00", LocalDate.of(2026, 12, 5)));
 
         // BUR = 40/100 = 40% — zero-budget category excluded from both sums
         assertEquals(0, s.computeAggregateBUR(p.getId()).compareTo(new BigDecimal("40.00")));
@@ -294,17 +306,17 @@ class BudgetPlannerServiceTest {
         s.addMapping("TFOOD", food.getId(), LocalDate.of(2026, 1, 1));
 
         // 40 -> no alert
-        f1.records.add(expense("TFOOD", "40.00", LocalDate.of(2026, 12, 1)));
+        f1.addRecord(expense("TFOOD", "40.00", LocalDate.of(2026, 12, 1)));
         assertNull(s.evaluateThresholdAlert(p.getId(), food.getId()));
 
         // +30 -> 70%: crosses 50 only
-        f1.records.add(expense("TFOOD", "30.00", LocalDate.of(2026, 12, 2)));
+        f1.addRecord(expense("TFOOD", "30.00", LocalDate.of(2026, 12, 2)));
         BudgetAlert first = s.evaluateThresholdAlert(p.getId(), food.getId());
         assertNotNull(first);
         assertEquals(0, first.getThresholdPercent().compareTo(new BigDecimal("50.00")));
 
         // +50 -> 120%: crosses 90,100,ABOVE100 -> ONE alert at highest (>100)
-        f1.records.add(expense("TFOOD", "50.00", LocalDate.of(2026, 12, 3)));
+        f1.addRecord(expense("TFOOD", "50.00", LocalDate.of(2026, 12, 3)));
         BudgetAlert second = s.evaluateThresholdAlert(p.getId(), food.getId());
         assertNotNull(second);
         assertTrue(second.getThresholdPercent().compareTo(new BigDecimal("100.00")) > 0);
@@ -327,7 +339,7 @@ class BudgetPlannerServiceTest {
         s.activatePeriod(p.getId());
         s.setCategoryBudget(p.getId(), food.getId(), new BigDecimal("100.00"));
         s.addMapping("TFOOD", food.getId(), LocalDate.of(2026, 1, 1));
-        f1.records.add(expense("TFOOD", "80.00", LocalDate.of(2026, 12, 1)));
+        f1.addRecord(expense("TFOOD", "80.00", LocalDate.of(2026, 12, 1)));
 
         BigDecimal excess = s.evaluateBudgetExceedWarning(p.getId(), food.getId(), new BigDecimal("50.00"));
         assertEquals(0, excess.compareTo(new BigDecimal("30.00")), "potential excess shown before saving (BA-17)");

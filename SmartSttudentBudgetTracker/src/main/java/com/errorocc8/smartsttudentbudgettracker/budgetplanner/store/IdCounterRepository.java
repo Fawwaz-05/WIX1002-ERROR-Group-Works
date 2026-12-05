@@ -69,6 +69,18 @@ public class IdCounterRepository {
     }
 
     private String allocate(String entityKey, String prefix) {
+        try {
+            // First-run fix (F1 integration follow-up review): the lock file may
+            // live in a data directory that does not exist yet. Create the parent
+            // directories BEFORE opening the lock channel, or FileChannel.open
+            // fails with NoSuchFileException on a fresh installation.
+            Path lockParent = lockFile.getParent();
+            if (lockParent != null && !Files.exists(lockParent)) {
+                Files.createDirectories(lockParent);
+            }
+        } catch (IOException e) {
+            throw new IdCounterUnavailableException("Cannot create lock directory " + lockFile.getParent(), e);
+        }
         try (var channel = java.nio.channels.FileChannel.open(lockFile,
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE);
              var lock = channel.lock()) {
