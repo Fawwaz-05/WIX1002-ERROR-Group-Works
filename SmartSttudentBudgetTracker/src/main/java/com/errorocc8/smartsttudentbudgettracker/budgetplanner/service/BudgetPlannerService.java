@@ -124,14 +124,28 @@ public class BudgetPlannerService {
                 previous, current, g.groupId, null));
     }
 
-    /** Groups revisions belonging to one user action for atomic revert (BR-31). */
+    /**
+     * Groups revisions belonging to one user action for atomic revert (BR-31).
+     * Revision ids are held in a plain array with a separate counter
+     * (no Collections storage), growing via System.arraycopy.
+     */
     public static final class ChangeGroup {
         final String groupId = "GRP-" + java.util.UUID.randomUUID();
-        private final ArrayList<String> revisionIds = new ArrayList<>();
+        private String[] revisionIds = new String[4];
+        private int revisionIdCount = 0;
         private final BudgetRevisionStore revisions;
 
         private ChangeGroup(BudgetRevisionStore revisions) {
             this.revisions = revisions;
+        }
+
+        private void trackRevisionId(String revId) {
+            if (revisionIdCount == revisionIds.length) {
+                String[] bigger = new String[revisionIds.length * 2];
+                System.arraycopy(revisionIds, 0, bigger, 0, revisionIdCount);
+                revisionIds = bigger;
+            }
+            revisionIds[revisionIdCount++] = revId;
         }
 
         static ChangeGroup create(BudgetRevisionStore revisions) {
@@ -142,7 +156,13 @@ public class BudgetPlannerService {
                  FinancialRecord rec, String previous, String current) {
             store.append(new BudgetRevision(revId, entityTypeOf(rec), rec.getId(), type,
                     previous, current, groupId, null));
-            revisionIds.add(revId);
+            trackRevisionId(revId);
+        }
+
+        String[] trackedIds() {
+            String[] copy = new String[revisionIdCount];
+            System.arraycopy(revisionIds, 0, copy, 0, revisionIdCount);
+            return copy;
         }
 
         private static String entityTypeOf(FinancialRecord rec) {
@@ -313,9 +333,10 @@ public class BudgetPlannerService {
             budgets.add(cb);
             record(g, BudgetRevision.ChangeType.CREATE, cb, null, cb.describe());
         } else {
-            String before = existing.describe();
+            String before = "AMOUNT=" + existing.getPlannedAmount().toPlainString();
             existing.setPlannedAmount(amount);
-            record(g, BudgetRevision.ChangeType.UPDATE, existing, before, existing.describe());
+            record(g, BudgetRevision.ChangeType.UPDATE, existing, before,
+                    "AMOUNT=" + existing.getPlannedAmount().toPlainString());
             cb = existing;
         }
         return cb;
@@ -438,12 +459,13 @@ public class BudgetPlannerService {
             allocations.add(alloc);
             record(g, BudgetRevision.ChangeType.CREATE, alloc, null, alloc.describe());
         } else {
-            String before = existing.describe();
+            String before = "RATE=" + existing.getRateOrAmount().toPlainString();
             existing.setRateOrAmount(rateOrAmount);
             // Target is immutable once set (design §6); a genuine target change
             // is a new revision of the target through a dedicated method. Here
             // only the rate/amount setting is edited.
-            record(g, BudgetRevision.ChangeType.UPDATE, existing, before, existing.describe());
+            record(g, BudgetRevision.ChangeType.UPDATE, existing, before,
+                    "RATE=" + existing.getRateOrAmount().toPlainString());
             alloc = existing;
         }
         return alloc;
@@ -949,13 +971,77 @@ public class BudgetPlannerService {
         if (rev == null) {
             throw new ValidationException("Revision not found: " + revisionId);
         }
-        // Restoring previous values is entity-specific and routed through the
-        // respective setter at the implementation stage of each feature area;
-        // the revision trail itself is always append-only.
+        if (rev.getChangeType() == BudgetRevision.ChangeType.RESTORE) {
+            throw new ValidationException("Revision is already a restore record.");
+        }
+        String previous = rev.getPreviousValue();
+        if (previous == null) {
+            // CREATE revisions have no previous state to restore; the documented
+            // revert semantics for CREATE is deactivation of the created entity
+            // (soft reverse), preserving history. Amount-bearing entities are
+            // deactivated where supported; otherwise the revert is rejected.
+            revertCreatedEntity(rev);
+        } else {
+            restoreEntityValue(rev, previous);
+        }
+        // The revision trail itself is always append-only (BR-30): the revert
+        // is recorded as a new RESTORE revision; original rows stay untouched.
         BudgetRevision restore = new BudgetRevision(newId("revision_counter", "F2REV"),
                 rev.getEntityType(), rev.getEntityId(), BudgetRevision.ChangeType.RESTORE,
                 rev.getNewValue(), rev.getPreviousValue(), null, null);
         revisions.append(restore);
+    }
+
+    /** Soft-reverses an entity created by the reverted revision (BR-30 boundary). */
+    private void revertCreatedEntity(BudgetRevision rev) {
+        if ("BudgetCategory".equals(rev.getEntityType())) {
+            BudgetCategory c = categories.findById(rev.getEntityId());
+            if (c != null && c.isActive()) {
+                c.setActive(false);
+            }
+        } else {
+            throw new ValidationException(
+                    "Reverting a CREATE revision of " + rev.getEntityType()
+                            + " is not supported; use the entity's own deactivation flow.");
+        }
+    }
+
+    /**
+     * Genuinely restores the entity's mutable state from the recorded
+     * previous value (review point 2). UPDATE revisions store structured
+     * values ("AMOUNT=...", "RATE=...") so restoration is exact. Model
+     * setter validation applies during restoration, preserving data
+     * consistency. Unsupported types are explicitly rejected rather than
+     * pretending to restore.
+     */
+    private void restoreEntityValue(BudgetRevision rev, String previous) {
+        switch (rev.getEntityType()) {
+            case "CategoryBudget" -> {
+                CategoryBudget cb = budgets.findById(rev.getEntityId());
+                if (cb == null) {
+                    throw new ValidationException("Budget record no longer exists: " + rev.getEntityId());
+                }
+                if (previous == null || !previous.startsWith("AMOUNT=")) {
+                    throw new ValidationException(
+                            "Revision has no restorable previous amount for " + rev.getEntityId());
+                }
+                cb.setPlannedAmount(new BigDecimal(previous.substring("AMOUNT=".length())));
+            }
+            case "IncomeAllocation" -> {
+                IncomeAllocation ia = allocations.findById(rev.getEntityId());
+                if (ia == null) {
+                    throw new ValidationException("Allocation record no longer exists: " + rev.getEntityId());
+                }
+                if (previous == null || !previous.startsWith("RATE=")) {
+                    throw new ValidationException(
+                            "Revision has no restorable previous rate for " + rev.getEntityId());
+                }
+                ia.setRateOrAmount(new BigDecimal(previous.substring("RATE=".length())));
+            }
+            default -> throw new ValidationException(
+                    "Revert of " + rev.getEntityType() + " revisions is not supported by "
+                            + "restoration yet; the revision record is retained for history.");
+        }
     }
 
     /** All revisions belonging to one user action (atomic revert set, RH-05). */

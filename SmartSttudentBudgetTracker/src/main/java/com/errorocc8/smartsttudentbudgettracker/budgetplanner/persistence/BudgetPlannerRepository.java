@@ -319,7 +319,20 @@ public class BudgetPlannerRepository {
         revisionsFile.store(rows);
     }
 
-    /** Convenience: persist everything (used after multi-entity user actions). */
+    /**
+     * Convenience: persist every entity file (used after multi-entity user
+     * actions).
+     *
+     * NOT transactionally atomic: each file is written atomically
+     * individually, but a failure between two files can leave the persisted
+     * set inconsistent, exactly as disclosed in the technical design (Section
+     * 6, multi-file atomicity). Cross-file staging, intent markers and
+     * recovery reconciliation belong to the project-wide Persistence
+     * Coordinator decision; this method intentionally does not define a
+     * competing mechanism and remains compatible with its future integration.
+     * Callers must treat a thrown exception as "persisted state may be
+     * partially advanced" and reconcile via reload before continuing.
+     */
     public void saveAll(BudgetCategoryStore categories,
                         BudgetPeriodStore periods,
                         CategoryBudgetStore budgets,

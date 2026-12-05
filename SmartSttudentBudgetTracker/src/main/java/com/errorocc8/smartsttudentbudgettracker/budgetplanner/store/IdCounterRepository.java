@@ -51,10 +51,24 @@ public class IdCounterRepository {
     }
 
     /**
-     * Allocates the next id for the entity key. Holds an exclusive file lock
-     * across read-increment-write so concurrent instances serialize.
+     * Allocates the next id for the entity key.
+     *
+     * Two synchronization layers (PR review point 3): the class-level monitor
+     * serialises threads within this JVM (preventing OverlappingFileLockException
+     * from concurrent threads holding overlapping locks), while the exclusive
+     * OS file lock serialises separate JVM instances. Inside the lock the
+     * counters are re-read from disk (reload-before-increment), so no two
+     * threads or instances can observe the same next value.
      */
+    private static final Object JVM_LOCK = new Object();
+
     public String nextId(String entityKey, String prefix) {
+        synchronized (JVM_LOCK) {
+            return allocate(entityKey, prefix);
+        }
+    }
+
+    private String allocate(String entityKey, String prefix) {
         try (var channel = java.nio.channels.FileChannel.open(lockFile,
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE);
              var lock = channel.lock()) {
@@ -140,13 +154,22 @@ public class IdCounterRepository {
         return -1;
     }
 
+    /**
+     * Persists the counters atomically. The tmp file carries a unique suffix
+     * so concurrent processes never share one tmp target, and a failed write
+     * or move leaves the existing counter file untouched (the in-memory
+     * increment is discarded by the caller's exception path, so no duplicate
+     * or skipped id can survive a failed allocation).
+     */
     private void persist() {
+        Path tmp = null;
         try {
             Path parent = file.getParent();
             if (parent != null && !Files.exists(parent)) {
                 Files.createDirectories(parent);
             }
-            Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+            tmp = file.resolveSibling(file.getFileName() + "."
+                    + java.util.UUID.randomUUID() + ".tmp");
             try (BufferedWriter w = Files.newBufferedWriter(tmp, StandardCharsets.UTF_8)) {
                 w.write("#FORMAT=budgetplanner-txt");
                 w.newLine();
@@ -162,7 +185,17 @@ public class IdCounterRepository {
             }
             Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            throw new IdCounterUnavailableException("Cannot persist id_counters.txt", e);
+            // best-effort cleanup of the failed tmp artifact; the existing
+            // counter file is preserved unchanged.
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp);
+                } catch (IOException ignored) {
+                    // tmp cleanup failure must not mask the primary failure
+                }
+            }
+            throw new IdCounterUnavailableException(
+                    "Cannot persist id_counters.txt; existing counter file preserved", e);
         }
     }
 }
