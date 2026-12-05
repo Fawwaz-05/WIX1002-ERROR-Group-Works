@@ -31,7 +31,6 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
-import java.util.ArrayList;
 
 /**
  * Feature 2 — Budget Planner service facade. Java is authoritative for all
@@ -488,10 +487,12 @@ public class BudgetPlannerService {
         // Sum of percentage rates must not exceed 100 (IA-04).
         BigDecimal pctSum = BigDecimal.ZERO.setScale(2);
         BigDecimal fixedSum = BigDecimal.ZERO.setScale(2);
-        ArrayList<IncomeAllocation> plan = new ArrayList<>();
-        for (IncomeAllocation a : allocations.all()) {
+        IncomeAllocation[] planSource = allocations.all();
+        IncomeAllocation[] plan = new IncomeAllocation[planSource.length];
+        int planCount = 0;
+        for (IncomeAllocation a : planSource) {
             if (a.getBudgetPeriodId().equals(periodId)) {
-                plan.add(a);
+                plan[planCount++] = a;
                 if (a.getAllocationType() == IncomeAllocation.AllocationType.PERCENTAGE) {
                     pctSum = pctSum.add(a.getRateOrAmount());
                 } else {
@@ -881,14 +882,18 @@ public class BudgetPlannerService {
 
     /** Global ranking of active Child Categories by stored rank (§16.3). */
     public BudgetCategory[] getPriorityRanking() {
-        BudgetCategory[] children = new BudgetCategory[0];
-        ArrayList<BudgetCategory> list = new ArrayList<>();
-        for (BudgetCategory c : categories.all()) {
+        BudgetCategory[] source = categories.all();
+        BudgetCategory[] children = new BudgetCategory[source.length];
+        int childCount = 0;
+        for (BudgetCategory c : source) {
             if (c.isActive() && c.getType() == BudgetCategory.CategoryType.CHILD) {
-                list.add(c);
+                children[childCount++] = c;
             }
         }
-        children = list.toArray(children);
+        // trim to exact size
+        BudgetCategory[] exact = new BudgetCategory[childCount];
+        System.arraycopy(children, 0, exact, 0, childCount);
+        children = exact;
         // insertion sort by rank (plain arrays, no Collections sorting of storage)
         for (int i = 1; i < children.length; i++) {
             BudgetCategory key = children[i];
@@ -913,22 +918,23 @@ public class BudgetPlannerService {
             throw new ValidationException("Shortfall amount must be positive.");
         }
         BudgetCategory[] ranked = getPriorityRanking();
-        // parallel arrays: category ids and their 1/rank weights (no Collections)
-        ArrayList<String> idList = new ArrayList<>();
-        ArrayList<BigDecimal> weightList = new ArrayList<>();
+        // parallel plain arrays: category ids and their 1/rank weights
+        String[] ids = new String[ranked.length];
+        BigDecimal[] weights = new BigDecimal[ranked.length];
+        int weightCount = 0;
         BigDecimal weightTotal = BigDecimal.ZERO.setScale(4);
         for (BudgetCategory c : ranked) {
             if (c.getPriorityRank() <= 0) {
                 continue;
             }
             BigDecimal w = BigDecimal.ONE.divide(BigDecimal.valueOf(c.getPriorityRank()), 4, RoundingMode.HALF_UP);
-            idList.add(c.getId());
-            weightList.add(w);
+            ids[weightCount] = c.getId();
+            weights[weightCount] = w;
+            weightCount++;
             weightTotal = weightTotal.add(w);
         }
-        String[] ids = idList.toArray(new String[0]);
-        BigDecimal[] weights = weightList.toArray(new BigDecimal[0]);
-        ArrayList<SuggestedAllocation> out = new ArrayList<>();
+        SuggestedAllocation[] out = new SuggestedAllocation[ranked.length];
+        int outCount = 0;
         if (weightTotal.signum() == 0) {
             return new SuggestedAllocation[0];
         }
@@ -941,11 +947,13 @@ public class BudgetPlannerService {
                 share = shortfallAmount.multiply(weights[i]).divide(weightTotal, 2, RoundingMode.HALF_UP);
             }
             if (share.signum() > 0) {
-                out.add(new SuggestedAllocation(ids[i], share));
+                out[outCount++] = new SuggestedAllocation(ids[i], share);
                 allocated = allocated.add(share);
             }
         }
-        return out.toArray(new SuggestedAllocation[0]);
+        SuggestedAllocation[] exactOut = new SuggestedAllocation[outCount];
+        System.arraycopy(out, 0, exactOut, 0, outCount);
+        return exactOut;
     }
 
     /** One suggested additional-allocation share (proposal output; never auto-applied). */
@@ -1046,12 +1054,16 @@ public class BudgetPlannerService {
 
     /** All revisions belonging to one user action (atomic revert set, RH-05). */
     public BudgetRevision[] getRevisionGroup(String changeGroupId) {
-        ArrayList<BudgetRevision> out = new ArrayList<>();
-        for (BudgetRevision r : revisions.all()) {
+        BudgetRevision[] all = revisions.all();
+        BudgetRevision[] matched = new BudgetRevision[all.length];
+        int count = 0;
+        for (BudgetRevision r : all) {
             if (changeGroupId.equals(r.getChangeGroupId())) {
-                out.add(r);
+                matched[count++] = r;
             }
         }
-        return out.toArray(new BudgetRevision[0]);
+        BudgetRevision[] exact = new BudgetRevision[count];
+        System.arraycopy(matched, 0, exact, 0, count);
+        return exact;
     }
 }

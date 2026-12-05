@@ -23,7 +23,6 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 
 /**
  * Feature 2 persistence: loads every entity TXT file into its store on
@@ -226,95 +225,111 @@ public class BudgetPlannerRepository {
     // ================ write methods (atomic rewrite per file) ================
 
     public void saveCategories(BudgetCategoryStore store) {
-        ArrayList<String[]> rows = new ArrayList<>();
-        for (BudgetCategory c : store.all()) {
-            rows.add(new String[]{
+        BudgetCategory[] items = store.all();
+        String[][] rows = new String[items.length][];
+        for (int i = 0; i < items.length; i++) {
+            BudgetCategory c = items[i];
+            rows[i] = new String[]{
                     c.getId(), c.getName(), c.getParentId() == null ? null : c.getParentId(),
                     c.getType().name(), Boolean.toString(c.isActive()),
                     Integer.toString(c.getPriorityRank()),
-                    c.getCreatedAt().format(DT), c.getUpdatedAt().format(DT)});
+                    c.getCreatedAt().format(DT), c.getUpdatedAt().format(DT)};
         }
         categoriesFile.store(rows);
     }
 
     public void savePeriods(BudgetPeriodStore store) {
-        ArrayList<String[]> rows = new ArrayList<>();
-        for (BudgetPeriod p : store.all()) {
-            rows.add(new String[]{
+        BudgetPeriod[] items = store.all();
+        String[][] rows = new String[items.length][];
+        for (int i = 0; i < items.length; i++) {
+            BudgetPeriod p = items[i];
+            rows[i] = new String[]{
                     p.getId(), p.getYearMonth(), p.getStatus().name(),
                     p.getCreatedAt().format(DT), p.getUpdatedAt().format(DT),
-                    p.getClosedAt() == null ? null : p.getClosedAt().format(DT)});
+                    p.getClosedAt() == null ? null : p.getClosedAt().format(DT)};
         }
         periodsFile.store(rows);
     }
 
     public void saveBudgets(CategoryBudgetStore store) {
-        ArrayList<String[]> rows = new ArrayList<>();
-        for (CategoryBudget b : store.all()) {
-            rows.add(new String[]{
+        CategoryBudget[] items = store.all();
+        String[][] rows = new String[items.length][];
+        for (int i = 0; i < items.length; i++) {
+            CategoryBudget b = items[i];
+            rows[i] = new String[]{
                     b.getId(), b.getBudgetPeriodId(), b.getCategoryId(),
                     b.getPlannedAmount().toPlainString(),
                     b.getCarriedForwardAmount().toPlainString(),
                     b.getNotes() == null ? null : b.getNotes(),
-                    b.getCreatedAt().format(DT), b.getUpdatedAt().format(DT)});
+                    b.getCreatedAt().format(DT), b.getUpdatedAt().format(DT)};
         }
         budgetsFile.store(rows);
     }
 
     public void saveAllocations(IncomeAllocationStore store) {
-        ArrayList<String[]> rows = new ArrayList<>();
-        for (IncomeAllocation a : store.all()) {
-            rows.add(new String[]{
+        IncomeAllocation[] items = store.all();
+        String[][] rows = new String[items.length][];
+        for (int i = 0; i < items.length; i++) {
+            IncomeAllocation a = items[i];
+            rows[i] = new String[]{
                     a.getId(), a.getBudgetPeriodId(), a.getCategoryId(),
                     a.getAllocationType().name(), a.getRateOrAmount().toPlainString(),
                     a.getTarget().toPlainString(), a.getActual().toPlainString(),
-                    a.getCreatedAt().format(DT), a.getUpdatedAt().format(DT)});
+                    a.getCreatedAt().format(DT), a.getUpdatedAt().format(DT)};
         }
         allocationsFile.store(rows);
     }
 
     public void saveMappings(CategoryMappingStore store) {
-        ArrayList<String[]> rows = new ArrayList<>();
-        for (CategoryMapping m : store.all()) {
-            rows.add(new String[]{
+        CategoryMapping[] items = store.all();
+        String[][] rows = new String[items.length][];
+        for (int i = 0; i < items.length; i++) {
+            CategoryMapping m = items[i];
+            rows[i] = new String[]{
                     m.getId(), m.getTransactionCategoryId(), m.getBudgetCategoryId(),
                     m.getActiveFrom().toString(),
                     m.getActiveTo() == null ? null : m.getActiveTo().toString(),
-                    m.getCreatedAt().format(DT)});
+                    m.getCreatedAt().format(DT)};
         }
         mappingsFile.store(rows);
     }
 
     public void saveAlerts(BudgetAlertStore store) {
-        ArrayList<String[]> rows = new ArrayList<>();
-        for (BudgetAlert a : store.all()) {
-            rows.add(new String[]{
+        BudgetAlert[] items = store.all();
+        String[][] rows = new String[items.length][];
+        for (int i = 0; i < items.length; i++) {
+            BudgetAlert a = items[i];
+            rows[i] = new String[]{
                     a.getId(), a.getBudgetPeriodId(), a.getCategoryId(),
                     a.getThresholdPercent().toPlainString(),
                     a.getTriggeredAt().format(DT), a.getStatus().name(),
-                    a.getMessage() == null ? null : a.getMessage()});
+                    a.getMessage() == null ? null : a.getMessage()};
         }
         alertsFile.store(rows);
     }
 
     public void saveThresholdStates(AlertThresholdStateStore store) {
-        ArrayList<String[]> rows = new ArrayList<>();
-        for (AlertThresholdState s : store.all()) {
-            rows.add(new String[]{s.getBudgetPeriodId(), s.getCategoryId(),
-                    s.getThresholdKey(), Boolean.toString(s.isTriggered())});
+        AlertThresholdState[] items = store.all();
+        String[][] rows = new String[items.length][];
+        for (int i = 0; i < items.length; i++) {
+            AlertThresholdState st = items[i];
+            rows[i] = new String[]{st.getBudgetPeriodId(), st.getCategoryId(),
+                    st.getThresholdKey(), Boolean.toString(st.isTriggered())};
         }
         thresholdStatesFile.store(rows);
     }
 
     public void saveRevisions(BudgetRevisionStore store) {
-        ArrayList<String[]> rows = new ArrayList<>();
-        for (BudgetRevision r : store.all()) {
-            rows.add(new String[]{
+        BudgetRevision[] items = store.all();
+        String[][] rows = new String[items.length][];
+        for (int i = 0; i < items.length; i++) {
+            BudgetRevision r = items[i];
+            rows[i] = new String[]{
                     r.getId(), r.getEntityType(), r.getEntityId(), r.getChangeType().name(),
                     r.getPreviousValue() == null ? null : r.getPreviousValue(),
                     r.getNewValue() == null ? null : r.getNewValue(),
                     r.getChangeGroupId() == null ? null : r.getChangeGroupId(),
-                    r.getChangedAt().format(DT)});
+                    r.getChangedAt().format(DT)};
         }
         revisionsFile.store(rows);
     }

@@ -10,7 +10,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 
 /**
  * Versioned TXT reader/writer per the approved TR-05 conventions and the
@@ -38,12 +37,17 @@ public class TxtFile {
         return path;
     }
 
-    /** Reads all records; each parsed line yields one String[] of unescaped fields. */
-    public ArrayList<String[]> load() {
-        ArrayList<String[]> records = new ArrayList<>();
+    /**
+     * Reads all records; each parsed line yields one String[] of unescaped
+     * fields. Records are collected into a dynamically grown plain array
+     * (System.arraycopy) — no Collections buffering (design Section 5).
+     */
+    public String[][] load() {
         if (!Files.exists(path)) {
-            return records; // first-time initialisation: legitimate empty state
+            return new String[0][]; // first-time initialisation: legitimate empty state
         }
+        String[][] records = new String[16][];
+        int count = 0;
         try {
             var lines = Files.readAllLines(path, StandardCharsets.UTF_8);
             int schemaVersion = -1;
@@ -72,7 +76,7 @@ public class TxtFile {
                 }
             }
             if (!dataFound) {
-                return records; // header-only file: empty entity
+                return new String[0][]; // header-only file: empty entity
             }
             if (schemaVersion == -1) {
                 throw new CorruptedDataFileException("Missing #SCHEMA_VERSION header in " + path);
@@ -92,40 +96,59 @@ public class TxtFile {
                 if (line.isBlank()) {
                     continue;
                 }
-                records.add(splitRecord(line, path));
+                if (count == records.length) {
+                    String[][] bigger = new String[records.length * 2][];
+                    System.arraycopy(records, 0, bigger, 0, count);
+                    records = bigger;
+                }
+                records[count++] = splitRecord(line, path);
             }
         } catch (IOException | NumberFormatException e) {
             throw new CorruptedDataFileException("Cannot read " + path, e);
         }
-        return records;
+        String[][] exact = new String[count][];
+        System.arraycopy(records, 0, exact, 0, count);
+        return exact;
     }
 
     /** Splits one record line on unescaped pipes and unescapes each field. */
     private String[] splitRecord(String line, Path path) {
-        ArrayList<String> fields = new ArrayList<>();
+        // two-pass split with a plain array: count unescaped-pipe boundaries
+        // first, then fill (no Collections buffering, design Section 5).
+        int fieldCount = 1;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '\\' && i + 1 < line.length()) {
+                i++; // skip escaped character (so \| is not a delimiter)
+            } else if (c == '|') {
+                fieldCount++;
+            }
+        }
+        if (fieldCount != fieldNames.length) {
+            throw new CorruptedDataFileException("Field count mismatch in " + path
+                    + ": expected " + fieldNames.length + ", found " + fieldCount
+                    + " in record: " + line);
+        }
+        String[] fields = new String[fieldCount];
+        int idx = 0;
         StringBuilder current = new StringBuilder();
         for (int i = 0; i < line.length(); i++) {
             char c = line.charAt(i);
             if (c == '\\' && i + 1 < line.length()) {
                 current.append(c).append(line.charAt(++i)); // keep escape for unescape()
             } else if (c == '|') {
-                fields.add(TxtEscaper.unescape(current.toString()));
+                fields[idx++] = TxtEscaper.unescape(current.toString());
                 current.setLength(0);
             } else {
                 current.append(c);
             }
         }
-        fields.add(TxtEscaper.unescape(current.toString()));
-        if (fields.size() != fieldNames.length) {
-            throw new CorruptedDataFileException("Field count mismatch in " + path
-                    + ": expected " + fieldNames.length + ", found " + fields.size()
-                    + " in record: " + line);
-        }
-        return fields.toArray(new String[0]);
+        fields[idx] = TxtEscaper.unescape(current.toString());
+        return fields;
     }
 
     /** Atomic write: tmp file -> flush -> close -> ATOMIC_MOVE onto target. */
-    public void store(ArrayList<String[]> records) {
+    public void store(String[][] records) {
         try {
             Path parent = path.getParent();
             if (parent != null && !Files.exists(parent)) {
